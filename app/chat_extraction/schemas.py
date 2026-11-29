@@ -113,7 +113,7 @@ class OrderItem(BaseModel):
     )
 
     customization_type: Optional[str] = Field(
-        default=None, description="Jenis kustomisasi yang tersedia untuk semua tipe produk (Topi, Kaos, Kaos Polo): `Sablon` dan `Bordir`, kecuali tipe produk `Tote Bag` hanya tersedia kustomisasi `Sablon`. isi dengan null jika jenis kustomisasi yaitu `Sablon` atau `Bordir` tidak disebutkan di percakapan."
+        default=None, description="Jenis kustomisasi yang tersedia untuk semua tipe produk (Topi, Kaos, Kaos Polo): `Sablon` dan `Bordir`, kecuali tipe produk `Tote Bag` hanya tersedia kustomisasi `Sablon`. isi dengan null jika jenis kustomisasi tidak disebutkan di percakapan."
     )
 
     customization_notes: Optional[str] = Field(
