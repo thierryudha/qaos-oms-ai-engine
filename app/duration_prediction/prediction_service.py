@@ -59,8 +59,11 @@ class DurationPredictionService:
         )
 
     def _prepare_features(self, payload: DurationPredictRequest, total_qty: int) -> pd.DataFrame:
-        # Placeholder feature engineering
-        primary_item = payload.items[0]
+        # Ambil item dengan total quantity terbanyak sebagai primary_item
+        primary_item = max(
+            payload.items,
+            key=lambda item: sum(s.quantity for s in item.size_breakdown)
+        )
         return pd.DataFrame([{
             "product_type": primary_item.product_type,
             "customization_type": primary_item.customization_type or "Polos",
