@@ -42,7 +42,12 @@ class CustomerInfo(BaseModel):
 class SizeItem(BaseModel):
     size: str = Field(
         ...,
-        description="Ukuran produk yang tersedia yaitu `XS`, `S`, `M`, `L`, `XL`, `XXL (2XL)`, `XXXL (3XL)`, `XXXXL (4XL)`, `XXXXXL (5XL)` dan ukuran `All Size` untuk produk `Topi` dan `Tote Bag`"
+        description=(
+            "Ukuran produk yang tersedia: "
+            "untuk `Kaos` dan `Kaos Polo` yaitu `XS`, `S`, `M`, `L`, `XL`, `XXL (2XL)`, `XXXL (3XL)`, `XXXXL (4XL)`, `XXXXXL (5XL)`; "
+            "untuk `Topi` yaitu `All Size`; "
+            "untuk `Tote Bag Velcro` dan `Tote Bag Zipper` yaitu `25x35 cm`, `30x35 cm`, `30x40 cm`, `35x40 cm`."
+        ),
     )
     quantity: int = Field(
         ...,
@@ -51,22 +56,27 @@ class SizeItem(BaseModel):
 
 class OrderItem(BaseModel):
     product_type: str = Field(
-        ..., description="""Jenis Produk yang tersedia yaitu: `Kaos`, `Kaos Polo`, `Topi` dan `Tote Bag`"""
+        ...,
+        description=(
+            "Jenis Produk yang tersedia yaitu: `Kaos`, `Kaos Polo`, `Topi`, `Tote Bag Velcro` (jika memakai perekat/velcro), "
+            "dan `Tote Bag Zipper` (jika memakai resleting/zipper). "
+            "Jika pelanggan memesan tote bag tetapi tidak menyebutkan jenis penutupnya, isi dengan `Tote Bag` saja."
+        ),
     )
 
     sleeve_type: Optional[str] = Field(
         default=None, 
         description="""Tipe panjang lengan pada tipe produk `Kaos` dan `Kaos Polo`. 
-        jika permintaan pelanggan di percakapan adalah lengan pendek, maka isi dengan `Short Sleeve`.
+        jika permintaan pelanggan di percakapan     adalah lengan pendek, maka isi dengan `Short Sleeve`.
         jika permintaan pelanggan di percakapan adalah lengan panjang, maka isi dengan `Long Sleeve`. 
-        isi dengan null untuk tipe produk `Topi` dan `Tote Bag`"""
+        isi dengan null untuk tipe produk `Topi`, `Tote Bag Velcro`, `Tote Bag Zipper`, atau jika panjang lengan tidak disebutkan."""
     )
 
     material: Optional[str] = Field(
         default=None, 
         description="""Jenis bahan yang tersedia yaitu: untuk tipe produk `Kaos` menggunakan bahan `Cotton Combed 24s` dan `Cotton Combed 30s`.
                     Lalu untuk `Kaos Polo` terdapat varian bahan `Polyester` dan `Lacoste Cotton Pique`.
-                    Lalu untuk `Topi`, isi bahan/material dengan `Bahan Topi Baseball` dan untuk produk `Tote Bag` menggunakan bahan `Kanvas`"""
+                    Lalu untuk `Topi`, isi bahan/material dengan `Bahan Topi Baseball` dan untuk produk `Tote Bag Velcro` maupun `Tote Bag Zipper` menggunakan bahan `Kanvas`."""
     )
 
     color: Optional[str] = Field(
@@ -113,27 +123,51 @@ class OrderItem(BaseModel):
     )
 
     customization_type: Optional[str] = Field(
-        default=None, description="Jenis kustomisasi yang tersedia untuk semua tipe produk (Topi, Kaos, Kaos Polo): `Sablon` dan `Bordir`, kecuali tipe produk `Tote Bag` hanya tersedia kustomisasi `Sablon`. isi dengan null jika jenis kustomisasi tidak disebutkan di percakapan."
+        default=None,
+        description=(
+            "Jenis kustomisasi yang tersedia untuk `Kaos`, `Kaos Polo`, dan `Topi`: `Sablon` dan `Bordir`. "
+            "Untuk `Tote Bag Velcro` dan `Tote Bag Zipper` hanya tersedia kustomisasi `Sablon`. "
+            "Isi dengan null jika jenis kustomisasi tidak disebutkan di percakapan."
+        ),
     )
 
     customization_notes: Optional[str] = Field(
-        default=None, description="""Detail posisi Sablon atau Bordir: 
-        1. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan (spesifik dada kiri/kanan) saja, maka isi key `customization_notes` dengan label `A1`
-        2. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan (spesifik dada kiri/kanan) dan dengan ukuran A4 di belakang (punggung), maka isi key `customization_notes` dengan label `A2`
-        3. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan (spesifik dada kiri/kanan) dan dengan ukuran A3 di belakang (punggung), maka isi key `customization_notes` dengan label `A3`
-        4. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan saja (tanpa Sablon atau Bordir belakang), yaitu di dada tengah dan dengan ukuran 28x10 cm (persis di tengah dada dan memanjang seperti persegi panjang), maka isi key `customization_notes` dengan label `A4`
-        5. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan saja (tanpa Sablon atau Bordir belakang), yaitu di dada tengah dan dengan ukuran A4, maka isi key `customization_notes` dengan label `A5`
-        6. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan saja (tanpa Sablon atau Bordir belakang), yaitu di dada tengah dan dengan ukuran A3, maka isi key `customization_notes` dengan label `A6`
-        7. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan yaitu di dada tengah dan belakang (punggung) dengan ukuran A4, maka isi key `customization_notes` dengan label `A7`
-        8. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan yaitu di dada tengah dengan ukuran A4 dan belakang (punggung) dengan ukuran A3, maka isi key `customization_notes` dengan label `A8`
-        9. jika posisi Sablon atau Bordir yang disebutkan/disepakati di percakapan adalah di depan yaitu di dada tengah dan belakang (punggung) dengan ukuran A3, maka isi key `customization_notes` dengan label `A9`
-        Jika jenis kustomisasi tidak disebutkan atau selain 9 kondisi posisi tadi, maka isi dengan null, jangan mengarang
+        default=None, description="""Kode detail posisi/area Sablon atau Bordir berdasarkan tipe produk:
+
+        A. Khusus `Kaos` dan `Kaos Polo`:
+        1. `A1`: Depan saja (spesifik dada kiri/kanan)
+        2. `A2`: Depan (dada kiri/kanan) + Belakang (punggung) ukuran A4
+        3. `A3`: Depan (dada kiri/kanan) + Belakang (punggung) ukuran A3
+        4. `A4`: Depan saja (dada tengah, ukuran 28x10 cm memanjang seperti persegi panjang)
+        5. `A5`: Depan saja (dada tengah, ukuran A4)
+        6. `A6`: Depan saja (dada tengah, ukuran A3)
+        7. `A7`: Depan (dada tengah) + Belakang (punggung) ukuran A4
+        8. `A8`: Depan (dada tengah, ukuran A4) + Belakang (punggung) ukuran A3
+        9. `A9`: Depan (dada tengah) + Belakang (punggung) ukuran A3
+
+        B. Khusus `Tote Bag Velcro` dan `Tote Bag Zipper`:
+        1. `1S 10x10`: Sablon 1 sisi ukuran 10x10 cm
+        2. `1S 25x20`: Sablon 1 sisi ukuran 25x20 cm
+        3. `1S 25x35`: Sablon 1 sisi ukuran 25x35 cm
+        4. `2S 10x10`: Sablon 2 sisi ukuran 10x10 cm
+        5. `2S 25x20`: Sablon 2 sisi ukuran 25x20 cm
+        6. `2S 25x35`: Sablon 2 sisi ukuran 25x35 cm
+
+        C. Khusus `Topi`:
+        1. `1T`: 1 titik sablon/bordir
+        2. `2T`: 2 titik sablon/bordir
+        3. `3T`: 3 titik sablon/bordir
+
+        Jika detail posisi/titik kustomisasi tidak disebutkan atau di luar daftar kode di atas, wajib isi dengan null, jangan mengarang.
         """
     )
 
     size_breakdown: List[SizeItem] = Field(
         ...,
-        description="Daftar rincian jumlah per ukuran yang dipesan (gunakan size `All Size` hanya untuk produk `Topi` dan `Tote Bag`)",
+        description=(
+            "Daftar rincian jumlah per ukuran yang dipesan "
+            "(gunakan `All Size` hanya untuk `Topi`, dan gunakan `25x35 cm`, `30x35 cm`, `30x40 cm`, atau `35x40 cm` untuk `Tote Bag Velcro` & `Tote Bag Zipper`)"
+        ),
     )
 
 # class blueprint supaya response Gemini persis seperti di class ini
@@ -152,7 +186,7 @@ class ChatExtractResponse(BaseModel):
                     {
                         "product_type": "Kaos Polo",
                         "sleeve_type": "Short Sleeve",
-                        "material": "Cotton Combed 30s",
+                        "material": "Lacoste Cotton Pique",
                         "color": "Navy Tua",
                         "customization_type": "Bordir",
                         "customization_notes": "A2",
@@ -169,9 +203,20 @@ class ChatExtractResponse(BaseModel):
                         "material": "Bahan Topi Baseball",
                         "color": "Hitam Solid",
                         "customization_type": "Bordir",
-                        "customization_notes": None,
+                        "customization_notes": "1T",
                         "size_breakdown": [
                             {"size": "All Size", "quantity": 150}
+                        ],
+                    },
+                    {
+                        "product_type": "Tote Bag Velcro",
+                        "sleeve_type": None,
+                        "material": "Kanvas",
+                        "color": "Cream",
+                        "customization_type": "Sablon",
+                        "customization_notes": "1S 25x20",
+                        "size_breakdown": [
+                            {"size": "30x40 cm", "quantity": 100}
                         ],
                     },
                 ],
