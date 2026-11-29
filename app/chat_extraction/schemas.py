@@ -42,7 +42,7 @@ class CustomerInfo(BaseModel):
 class SizeItem(BaseModel):
     size: str = Field(
         ...,
-        description="Ukuran produk yang tersedia yaitu `XS`, `S`, `M`, `L`, `XL`, `XXL`, `XXXL`, `XXXXL`, `XXXXXL` dan ukuran `All Size` untuk produk `Topi` dan `Tote Bag`"
+        description="Ukuran produk yang tersedia yaitu `XS`, `S`, `M`, `L`, `XL`, `XXL (2XL)`, `XXXL (3XL)`, `XXXXL (4XL)`, `XXXXXL (5XL)` dan ukuran `All Size` untuk produk `Topi` dan `Tote Bag`"
     )
     quantity: int = Field(
         ...,
@@ -160,6 +160,7 @@ class ChatExtractResponse(BaseModel):
                             {"size": "M", "quantity": 30},
                             {"size": "L", "quantity": 50},
                             {"size": "XL", "quantity": 50},
+                            {"size": "XXL (2XL)", "quantity": 20},
                         ],
                     },
                     {
@@ -170,7 +171,7 @@ class ChatExtractResponse(BaseModel):
                         "customization_type": "Bordir",
                         "customization_notes": None,
                         "size_breakdown": [
-                            {"size": "All Size", "quantity": 100}
+                            {"size": "All Size", "quantity": 150}
                         ],
                     },
                 ],
