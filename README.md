@@ -1,0 +1,425 @@
+# QAOS OMS AI Engine
+
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Google GenAI](https://img.shields.io/badge/Google%20GenAI-Gemini%20SDK-4285F4?logo=google&logoColor=white)](https://ai.google.dev/)
+[![Deployment](https://img.shields.io/badge/Deployment-Render-46E3B7?logo=render&logoColor=black)](https://render.com/)
+
+AI Microservice Backend built with **FastAPI** for the **SmartOrder Order Management System (OMS)** of **PT QA'OS Kreasi Indonesia** (an MSME specializing in custom screen printing and embroidery). Developed as part of the **Asah 2026 Capstone Project**.
+
+This microservice powers two core intelligent capabilities consumed by the main Express.js & Frontend OMS web application ([smartorder-oms-web](https://github.com/Ysf-com/smartorder-oms-web)):
+1. **LLM-Powered WhatsApp Chat Order Extraction** — Converts raw/summarized customer WhatsApp conversations into validated, structured JSON for partial form auto-fill.
+2. **ML-Powered Production Duration Prediction** — Estimates order completion duration (in days) and target completion date based on historical production patterns.
+
+---
+
+## Table of Contents
+
+- [Problem Statement & Business Impact](#problem-statement--business-impact)
+- [System Architecture](#system-architecture)
+- [Core Features](#core-features)
+  - [1. LLM WhatsApp Chat Extraction](#1-llm-whatsapp-chat-extraction)
+  - [2. ML Production Duration Prediction](#2-ml-production-duration-prediction)
+- [Model Evaluation & Comparison (Placeholder)](#model-evaluation--comparison-placeholder)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Local Setup & Installation](#local-setup--installation)
+- [Environment Variables](#environment-variables)
+- [API Reference](#api-reference)
+  - [Health Check](#1-health-check)
+  - [Extract Orders from WhatsApp Chat](#2-extract-orders-from-whatsapp-chat)
+  - [Predict Production Duration](#3-predict-production-duration)
+- [Deployment Guide (Render)](#deployment-guide-render)
+- [Related Repositories](#related-repositories)
+- [Contributors](#contributors)
+
+---
+
+## Problem Statement & Business Impact
+
+At **PT QA'OS Kreasi Indonesia**, all administrative order documents — **Quotation**, **Invoice 1 (Down Payment / DP)**, **Invoice 2 (Final Settlement)**, and **Delivery Note (Surat Jalan)** — are currently created manually. This manual workflow creates a critical operational bottleneck across the entire business:
+
+- **Delayed Production Start:** Production can only begin after the owner manually drafts and sends an official DP invoice to the customer.
+- **Peak-Season Bottleneck & Human Error:** During high order volume periods, manual transcription from unstructured WhatsApp chats into order records increases cognitive load on the owner and raises the risk of costly data-entry mistakes (wrong quantities, sizes, colors, or print positions).
+- **Uncertain Production Timelines:** Without data-driven estimation, giving accurate completion dates to customers during order intake relies purely on guesswork.
+
+### How This AI Engine Solves It
+1. **Partial Auto-Fill via LLM Chat Extraction:** The owner simply copies and pastes a customer's WhatsApp conversation into the OMS. The AI Engine extracts customer details, agreed deadlines, and itemized product specifications into a structured draft that partially auto-fills the order form for human-in-the-loop validation — significantly reducing cognitive load and manual typing errors.
+2. **Data-Driven Production Time Estimation:** While the owner inputs or validates order details, the ML prediction service provides an immediate, historical-pattern-based estimate of how many days production will take and the expected completion date.
+
+---
+
+## System Architecture
+
+### High-Level Microservice Architecture
+
+```mermaid
+flowchart LR
+    Owner["MSME Owner / Admin"] --> WebUI["Web OMS Frontend\n(smartorder-oms-web)"]
+    WebUI --> Express["Express.js Backend\n& PostgreSQL DB"]
+
+    subgraph AIEngine["QAOS OMS AI Engine (FastAPI - Render)"]
+        Router["API Gateway\n(/api/v1)"]
+        ChatSvc["Chat Extraction Service\n(Gemini SDK + Fallback)"]
+        PredSvc["Duration Prediction Service\n(Scikit-Learn / Joblib)"]
+        Router --> ChatSvc
+        Router --> PredSvc
+    end
+
+    Express -- "POST /api/v1/extract-orders\n(HTTP Timeout >= 40s)" --> Router
+    Express -- "POST /api/v1/duration-prediction/predict" --> Router
+    ChatSvc -- "Structured JSON Output" --> Gemini["Google Gemini API\n(Primary + 2 Fallbacks)"]
+    PredSvc --> ModelFile["models/duration_model.joblib\n(or Heuristic Baseline)"]
+```
+
+### LLM Cascading Fallback & Timeout Flow
+
+```mermaid
+flowchart TD
+    Req["POST /api/v1/extract-orders"] --> Val{"Chat length >= 20 chars?"}
+    Val -- No --> Err400["400 Bad Request"]
+    Val -- Yes --> P1["Primary Model\ngemini-3.8-flash (10s timeout)"]
+    P1 -- Success --> CheckItems{"items not empty?"}
+    P1 -- "Timeout / 408 / 429 / 5xx" --> P2["Fallback Model 1\ngemini-3.5-flash-lite (10s timeout)"]
+    P2 -- Success --> CheckItems
+    P2 -- "Timeout / 408 / 429 / 5xx" --> P3["Fallback Model 2\ngemini-3.1-flash-lite (12s timeout)"]
+    P3 -- Success --> CheckItems
+    P3 -- Timeout --> Err504["504 Gateway Timeout"]
+    P3 -- "429 Rate Limit" --> Err429["429 Too Many Requests"]
+    P3 -- "Other APIError" --> Err502["502 Bad Gateway"]
+    CheckItems -- No --> Err422["422 Unprocessable Entity"]
+    CheckItems -- Yes --> Ok200["200 OK + X-Model-Used Header"]
+```
+
+---
+
+## Core Features
+
+### 1. LLM WhatsApp Chat Extraction
+*Engineered by **Thierry Yudha Diantha***
+
+- **Strict Structured Output:** Uses Google GenAI `response_schema` backed by Pydantic models (`ChatExtractResponse`) to guarantee schema-compliant JSON responses.
+- **Anti-Hallucination & Human-in-the-Loop Design:** Fields not explicitly mentioned in the WhatsApp chat are returned as `null` rather than fabricated, allowing the Express.js frontend to render a safe partial draft for admin confirmation.
+- **Cascading 3-Tier Model Fallback with Per-Request Timeout:** Automatically falls back across `GEMINI_PRIMARY_MODEL` -> `GEMINI_FALLBACK_MODEL_1` -> `GEMINI_FALLBACK_MODEL_2` upon client-side timeouts (`httpx2.TimeoutException`) or transient upstream API errors (`408`, `429`, `500`, `502`, `503`, `504`), with SDK hidden retries disabled (`attempts=1`) for deterministic timeout budgets.
+- **Dynamic Temporal Grounding (WIB / UTC+7):** Injects the current day and date in Western Indonesian Time (`UTC+7`) per request, including automatic month/year rollover rules when customers mention only a day number (e.g., *"tanggal 2"*) or relative dates (*"besok"*, *"minggu depan"*).
+- **Catalog Standardization:** Maps raw chat descriptions to PT QA'OS Kreasi Indonesia's standardized catalog (`Kaos`, `Kaos Polo`, `Topi`, `Tote Bag Velcro`, `Tote Bag Zipper`, 36 official colors, print config codes `A1`–`A9`, `1S`/`2S` tote bag print areas, and `1T`–`3T` hat embroidery/print points).
+- **Observability:** Logs actual per-attempt latency in milliseconds and exposes the active model via the `X-Model-Used` HTTP response header.
+
+### 2. ML Production Duration Prediction
+*Engineered by **Naqib Zuhair Al-Hudri***
+
+- **Decoupled Feature Engineering Pipeline:** Accepts an order item structure aligned with the OMS form and chat extraction output (`DurationPredictRequest`), then transforms it in `_prepare_features()` using the highest-quantity item as the primary item (`product_type`, `customization_type`, `total_quantity`, `item_variants_count`).
+- **Graceful Model Loading & Heuristic Fallback:** Automatically loads the trained artifact from `models/duration_model.joblib` (`sklearn-regressor-v1`) when available. While awaiting the cleaned historical dataset from the Data Science team, the service seamlessly falls back to a deterministic rule-based baseline (`baseline-heuristic-v0`) so downstream Express.js integration is never blocked.
+- **Date Computation:** Computes both `estimated_days` and `estimated_completion_date` (`YYYY-MM-DD`) relative to `order_date` (defaulting to the current date if omitted).
+
+---
+
+## Model Evaluation & Comparison (Placeholder)
+
+> **Status:** *Awaiting cleaned historical order dataset from the Data Science team. Once training and experimentation are completed, populate the table below with the comparison of at least 2 models or 2 configurations evaluated on the exact same test split and metrics.*
+
+### Dataset & Experiment Summary (Placeholder)
+- **Dataset Source:** Historical order & production records from PT QA'OS Kreasi Indonesia (`[TBD: N rows, date range YYYY-MM to YYYY-MM]`)
+- **Target Variable:** Actual production duration in days (`actual_production_days`)
+- **Train / Validation / Test Split:** `[TBD: e.g., 70% / 15% / 15% or 5-Fold Cross-Validation]`
+- **Selected Production Model:** `[TBD: Model Name & Version]`
+
+### Model / Configuration Comparison Table
+
+| Model / Configuration | Key Hyperparameters / Features | MAE (Days) | RMSE (Days) | R² Score | Avg. Inference Latency (ms) | Status / Notes |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Baseline (Heuristic v0)** | Rule-based (`qty / 40 + embroidery offset`) | `[TBD]` | `[TBD]` | `[TBD]` | `< 1 ms` | Current active fallback |
+| **Model A: `[TBD, e.g., Random Forest Regressor]`** | `[TBD: e.g., n_estimators=200, max_depth=10]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD: Candidate 1]` |
+| **Model B: `[TBD, e.g., XGBoost / LightGBM / Ridge]`** | `[TBD: e.g., learning_rate=0.05, max_depth=6]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD: Candidate 2]` |
+
+### Key Findings & Model Selection Rationale (Placeholder)
+- `[TBD: Explain why the winning model/configuration was selected based on MAE, RMSE, R², generalization, and latency.]`
+- `[TBD: Summarize top feature importances affecting production duration.]`
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Framework** | FastAPI (`0.165+`), Uvicorn (`0.54+`), Pydantic v2 (`2.14+`), `pydantic-settings` |
+| **LLM Integration** | Google GenAI Python SDK (`google-genai==3.6.1`), `httpx2` |
+| **ML & Data Processing** | `scikit-learn`, `pandas`, `joblib` |
+| **Configuration** | `python-dotenv` (`.env` 12-Factor App configuration) |
+| **API Documentation** | OpenAPI 3.1 / Swagger UI (`/docs`) & ReDoc (`/redoc`) |
+| **Deployment Platform** | Render (Web Service) |
+
+---
+
+## Project Structure
+
+```text
+qaos-oms-ai-engine/
+├── app/
+│   ├── __init__.py
+│   ├── main.py                         # FastAPI app entrypoint, CORS middleware, /health
+│   ├── api/
+│   │   ├── __init__.py
+│   │   └── v1/
+│   │       ├── __init__.py
+│   │       └── router.py               # Aggregates v1 feature routers
+│   ├── core/
+│   │   ├── __init__.py
+│   │   └── config.py                   # Pydantic BaseSettings (.env loader & validation)
+│   ├── chat_extraction/
+│   │   ├── __init__.py
+│   │   ├── router.py                   # POST /api/v1/extract-orders
+│   │   ├── schemas.py                  # Request/Response Pydantic schemas & catalog specs
+│   │   └── gemini_service.py           # Gemini client, fallback chain, timeout & WIB grounding
+│   └── duration_prediction/
+│       ├── router.py                   # POST /api/v1/duration-prediction/predict
+│       ├── schemas.py                  # Prediction Request/Response Pydantic schemas
+│       └── prediction_service.py       # Joblib model loader, feature prep & baseline fallback
+├── docs/
+│   └── openapi.json                    # Exported OpenAPI specification for Web Dev handoff
+├── models/                             # (Created when trained) Trained .joblib ML artifacts
+├── .env.example                        # Environment variable template
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## Local Setup & Installation
+
+### Prerequisites
+- **Python 3.11+** (developed & tested on Python 3.13)
+- A valid **Google Gemini API Key**
+
+### Step-by-Step Setup
+
+1. **Clone the repository**
+   ```bash
+   git clone <repository-url>
+   cd qaos-oms-ai-engine
+   ```
+
+2. **Create and activate a virtual environment**
+   - **Windows (PowerShell):**
+     ```powershell
+     python -m venv .venv
+     .\.venv\Scripts\Activate.ps1
+     ```
+   - **macOS / Linux:**
+     ```bash
+     python3 -m venv .venv
+     source .venv/bin/activate
+     ```
+
+3. **Install dependencies**
+   ```bash
+   pip install -r requirements.txt
+   ```
+   *(Note: Ensure `pandas` and `joblib` are installed for the `duration_prediction` module if not yet pinned in `requirements.txt`.)*
+
+4. **Configure environment variables**
+   ```bash
+   cp .env.example .env
+   ```
+   Open `.env` and replace `GEMINI_API_KEY` with your actual Google Gemini API key.
+
+5. **Run the development server**
+   ```bash
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   ```
+
+6. **Verify via interactive Swagger UI**
+   - Swagger UI: `http://localhost:8000/docs`
+   - ReDoc: `http://localhost:8000/redoc`
+   - OpenAPI JSON: `http://localhost:8000/openapi.json`
+
+---
+
+## Environment Variables
+
+Configure these variables in `.env` (local) or in the Render dashboard (production):
+
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `GEMINI_API_KEY` | Yes | — | Google Gemini API key |
+| `GEMINI_PRIMARY_MODEL` | No | `gemini-3.8-flash` | Primary LLM model for chat extraction |
+| `GEMINI_PRIMARY_MODEL_TIMEOUT_MS` | No | `10000` | Request timeout in ms for primary model (min 10000ms recommended for Google API) |
+| `GEMINI_FALLBACK_MODEL_1` | No | `gemini-3.5-flash-lite` | First fallback LLM model |
+| `GEMINI_FALLBACK_MODEL_1_TIMEOUT_MS` | No | `10000` | Request timeout in ms for fallback model 1 |
+| `GEMINI_FALLBACK_MODEL_2` | No | `gemini-3.1-flash-lite` | Second (final) fallback LLM model |
+| `GEMINI_FALLBACK_MODEL_2_TIMEOUT_MS` | No | `12000` | Request timeout in ms for fallback model 2 |
+| `ALLOWED_ORIGINS` | No | `*` | Comma-separated CORS allowed origins (restrict to Express.js / Frontend domains in production) |
+
+> **Note for Express.js Consumers:** With the default 3-tier timeout budget (`10s + 10s + 12s = 32s` worst-case), configure the Express.js HTTP client timeout to at least **40,000–45,000 ms** so requests are not aborted prematurely before the final fallback completes.
+
+---
+
+## API Reference
+
+### 1. Health Check
+Checks whether the AI microservice is running and reachable.
+
+- **Endpoint:** `GET /health`
+- **Response (`200 OK`):**
+```json
+{
+  "status": "healthy",
+  "service": "oms-AI-service"
+}
+```
+
+---
+
+### 2. Extract Orders from WhatsApp Chat
+Extracts customer information, agreed deadline, and itemized product orders from raw or summarized WhatsApp text.
+
+- **Endpoint:** `POST /api/v1/extract-orders`
+- **Response Headers:** Includes `X-Model-Used` indicating which Gemini model served the request.
+
+#### Request Body
+```json
+{
+  "raw_chat": "Customer: siang min mau pesen kaos lengan pendek warna navy bahan combed 30s sablon dada tengah 28x10cm, ukuran M 30 pcs, L 50 pcs, XL 20 pcs. Sama topi item 100 pcs bordir 1 titik. Atas nama Yudha PT Indokoin Semesta 081213141516 kirim ke Sequis Tower Jakarta Selatan. Tanggal 2 udah jadi ya min? Admin: Siap kak tanggal 2 selesai."
+}
+```
+
+#### Response (`200 OK`)
+```json
+{
+  "customer_info": {
+    "customer_name": "Yudha",
+    "company_name": "PT Indokoin Semesta",
+    "phone_number": "081213141516",
+    "shipping_address": "Sequis Tower Jakarta Selatan"
+  },
+  "deadline_requested": "2026-12-02",
+  "items": [
+    {
+      "product_type": "Kaos",
+      "sleeve_type": "Short Sleeve",
+      "material": "Cotton Combed 30s",
+      "color": "Navy Tua",
+      "customization_type": "Sablon",
+      "customization_notes": "A4",
+      "size_breakdown": [
+        { "size": "M", "quantity": 30 },
+        { "size": "L", "quantity": 50 },
+        { "size": "XL", "quantity": 20 }
+      ]
+    },
+    {
+      "product_type": "Topi",
+      "sleeve_type": null,
+      "material": "Bahan Topi Baseball",
+      "color": "Hitam Solid",
+      "customization_type": "Bordir",
+      "customization_notes": "1T",
+      "size_breakdown": [
+        { "size": "All Size", "quantity": 100 }
+      ]
+    }
+  ],
+  "notes": null
+}
+```
+
+#### Error Responses
+| Status Code | Meaning | Example Body |
+| :---: | :--- | :--- |
+| `400` | Input text is empty or shorter than 20 characters | `{"detail": "Teks percakapan terlalu pendek atau kosong..."}` |
+| `422` | Validation error or no valid order items found in chat | `{"detail": "Tidak ditemukan rincian produk pesanan yang valid..."}` |
+| `429` | Upstream Gemini API rate limit exceeded across models | `{"detail": "Batas frekuensi penggunaan layanan AI tercapai..."}` |
+| `500` | Unexpected internal server error | `{"detail": "Terjadi kesalahan internal pada server AI."}` |
+| `502` | Upstream external LLM API error | `{"detail": "Layanan AI sedang mengalami gangguan sementara."}` |
+| `504` | All primary & fallback LLM models exceeded timeout budget | `{"detail": "Layanan AI membutuhkan waktu terlalu lama untuk merespons..."}` |
+
+---
+
+### 3. Predict Production Duration
+Predicts the estimated production duration (in days) and expected completion date from structured order items.
+
+- **Endpoint:** `POST /api/v1/duration-prediction/predict`
+
+#### Request Body
+```json
+{
+  "order_date": "2026-11-28",
+  "items": [
+    {
+      "product_type": "Kaos",
+      "sleeve_type": "Short Sleeve",
+      "material": "Cotton Combed 30s",
+      "customization_type": "Sablon",
+      "customization_notes": "A4",
+      "size_breakdown": [
+        { "size": "M", "quantity": 30 },
+        { "size": "L", "quantity": 50 },
+        { "size": "XL", "quantity": 20 }
+      ]
+    },
+    {
+      "product_type": "Topi",
+      "sleeve_type": null,
+      "material": "Bahan Topi Baseball",
+      "customization_type": "Bordir",
+      "customization_notes": "1T",
+      "size_breakdown": [
+        { "size": "All Size", "quantity": 100 }
+      ]
+    }
+  ]
+}
+```
+
+#### Response (`200 OK`)
+```json
+{
+  "estimated_days": 7,
+  "estimated_completion_date": "2026-12-05",
+  "total_quantity": 200,
+  "model_version": "baseline-heuristic-v0"
+}
+```
+
+#### Error Responses
+| Status Code | Meaning | Example Body |
+| :---: | :--- | :--- |
+| `422` | Invalid request payload (e.g., empty `items` or `quantity <= 0`) | FastAPI validation detail |
+| `500` | Internal error during feature preparation or model inference | `{"detail": "Gagal memproses prediksi durasi produksi: ..."}` |
+
+---
+
+## Deployment Guide (Render)
+
+This service is designed to be deployed as a **Python Web Service** on **Render**:
+
+1. Connect this GitHub repository in the [Render Dashboard](https://dashboard.render.com/) -> **New + -> Web Service**.
+2. Configure the service settings:
+   - **Runtime:** `Python 3`
+   - **Build Command:**
+     ```bash
+     pip install -r requirements.txt
+     ```
+   - **Start Command:**
+     ```bash
+     uvicorn app.main:app --host 0.0.0.0 --port $PORT
+     ```
+   - **Health Check Path:** `/health`
+3. Add all required environment variables (`GEMINI_API_KEY`, model names/timeouts, and production `ALLOWED_ORIGINS`) under **Environment -> Environment Variables**.
+4. Deploy and verify `https://<your-render-service>.onrender.com/health`.
+
+---
+
+## Related Repositories
+
+- **SmartOrder OMS Web (Frontend & Express.js Backend):** [https://github.com/Ysf-com/smartorder-oms-web](https://github.com/Ysf-com/smartorder-oms-web)
+
+---
+
+## Contributors
+
+**AI Engineer of A26-CS118 Team — Asah 2026 Capstone Project (PT QA'OS Kreasi Indonesia)**
+
+- **Thierry Yudha Diantha** — Team Leader & AI Engineer *(LLM WhatsApp Chat Extraction Service, Cascading Fallback & Timeout Architecture, API Contract)*
+- **Naqib Zuhair Al-Hudri** — AI Engineer *(ML Production Duration Prediction Service, Feature Engineering & Model Evaluation)*
