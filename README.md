@@ -100,7 +100,7 @@ flowchart TD
 
 - **Strict Structured Output:** Uses Google GenAI `response_schema` backed by Pydantic models (`ChatExtractResponse`) to guarantee schema-compliant JSON responses.
 - **Anti-Hallucination & Human-in-the-Loop Design:** Fields not explicitly mentioned in the WhatsApp chat are returned as `null` rather than fabricated, allowing the Express.js frontend to render a safe partial draft for admin confirmation.
-- **Cascading 3-Tier Model Fallback with Per-Request Timeout:** Automatically falls back across `GEMINI_PRIMARY_MODEL` -> `GEMINI_FALLBACK_MODEL_1` -> `GEMINI_FALLBACK_MODEL_2` upon client-side timeouts (`httpx2.TimeoutException`) or transient upstream API errors (`408`, `429`, `500`, `502`, `503`, `504`), with SDK hidden retries disabled (`attempts=1`) for deterministic timeout budgets.
+- **Cascading 2-Tier Model Fallback with Per-Request Timeout:** Automatically falls back across `GEMINI_PRIMARY_MODEL` -> `GEMINI_FALLBACK_MODEL_1` upon client-side timeouts (`httpx2.TimeoutException`) or transient upstream API errors (`408`, `429`, `500`, `502`, `503`, `504`), with SDK hidden retries disabled (`attempts=1`) for deterministic timeout budgets.
 - **Dynamic Temporal Grounding (WIB / UTC+7):** Injects the current day and date in Western Indonesian Time (`UTC+7`) per request, including automatic month/year rollover rules when customers mention only a day number (e.g., *"tanggal 2"*) or relative dates (*"besok"*, *"minggu depan"*).
 - **Catalog Standardization:** Maps raw chat descriptions to PT QA'OS Kreasi Indonesia's standardized catalog (`Kaos`, `Kaos Polo`, `Topi`, `Tote Bag Velcro`, `Tote Bag Zipper`, 36 official colors, print config codes `A1`–`A9`, `1S`/`2S` tote bag print areas, and `1T`–`3T` hat embroidery/print points).
 - **Observability:** Logs actual per-attempt latency in milliseconds and exposes the active model via the `X-Model-Used` HTTP response header.
@@ -243,12 +243,10 @@ Configure these variables in `.env` (local) or in the Render dashboard (producti
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
 | `GEMINI_API_KEY` | Yes | — | Google Gemini API key |
-| `GEMINI_PRIMARY_MODEL` | No | `gemini-3.8-flash` | Primary LLM model for chat extraction |
+| `GEMINI_PRIMARY_MODEL` | No | `gemini-3.5-flash-lite` | Primary LLM model for chat extraction |
 | `GEMINI_PRIMARY_MODEL_TIMEOUT_MS` | No | `10000` | Request timeout in ms for primary model (min 10000ms recommended for Google API) |
-| `GEMINI_FALLBACK_MODEL_1` | No | `gemini-3.5-flash-lite` | First fallback LLM model |
+| `GEMINI_FALLBACK_MODEL_1` | No | `gemini-3.1-flash-lite` | First fallback LLM model |
 | `GEMINI_FALLBACK_MODEL_1_TIMEOUT_MS` | No | `10000` | Request timeout in ms for fallback model 1 |
-| `GEMINI_FALLBACK_MODEL_2` | No | `gemini-3.1-flash-lite` | Second (final) fallback LLM model |
-| `GEMINI_FALLBACK_MODEL_2_TIMEOUT_MS` | No | `12000` | Request timeout in ms for fallback model 2 |
 | `ALLOWED_ORIGINS` | No | `*` | Comma-separated CORS allowed origins (restrict to Express.js / Frontend domains in production) |
 
 > **Note for Express.js Consumers:** With the default 3-tier timeout budget (`10s + 10s + 12s = 32s` worst-case), configure the Express.js HTTP client timeout to at least **40,000–45,000 ms** so requests are not aborted prematurely before the final fallback completes.
