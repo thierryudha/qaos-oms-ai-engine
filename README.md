@@ -78,15 +78,13 @@ flowchart LR
 flowchart TD
     Req["POST /api/v1/extract-orders"] --> Val{"Chat length >= 20 chars?"}
     Val -- No --> Err400["400 Bad Request"]
-    Val -- Yes --> P1["Primary Model\ngemini-3.8-flash (10s timeout)"]
+    Val -- Yes --> P1["Primary Model\ngemini-3.5-flash-lite (10s timeout)"]
     P1 -- Success --> CheckItems{"items not empty?"}
-    P1 -- "Timeout / 408 / 429 / 5xx" --> P2["Fallback Model 1\ngemini-3.5-flash-lite (10s timeout)"]
+    P1 -- "Timeout / 408 / 429 / 5xx" --> P2["Fallback Model 1\ngemini-3.1-flash-lite (10s timeout)"]
     P2 -- Success --> CheckItems
-    P2 -- "Timeout / 408 / 429 / 5xx" --> P3["Fallback Model 2\ngemini-3.1-flash-lite (12s timeout)"]
-    P3 -- Success --> CheckItems
-    P3 -- Timeout --> Err504["504 Gateway Timeout"]
-    P3 -- "429 Rate Limit" --> Err429["429 Too Many Requests"]
-    P3 -- "Other APIError" --> Err502["502 Bad Gateway"]
+    P2 -- Timeout --> Err504["504 Gateway Timeout"]
+    P2 -- "429 Rate Limit" --> Err429["429 Too Many Requests"]
+    P2 -- "Other APIError" --> Err502["502 Bad Gateway"]
     CheckItems -- No --> Err422["422 Unprocessable Entity"]
     CheckItems -- Yes --> Ok200["200 OK + X-Model-Used Header"]
 ```
