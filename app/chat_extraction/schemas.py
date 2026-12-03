@@ -16,7 +16,7 @@ class ChatExtractRequest(BaseModel):
             Admin: untuk bahan kita menggunakan cotton combed 30s reaktif atau cotton combed 24s kak Customer: oke deh min mau pesen di dada 
             tengah yang memanjang 100 pcs yang combed 30s. terus ukuran M 30 pcs untuk ukuran L 50 pcs dan XL 20 pcs Admin: Siap kak, 
             ada tambahan lain? Customer: Sama sekalian topi item deh min bahannya pake apa ya dan kena berapa per pcs nya? 
-            Admin: untuk topi kita pake bahan topi baseball kak dan ada di 30 ribu per pcs kak Customer: oke sekalian pesen juga berarti 100 pcs ya min, bordir di depan aja 
+            Admin: untuk topi kita pake bahan topi baseball kak dan ada di 30 ribu per pcs kak Customer: oke sekalian pesen juga berarti 100 ya min, bordir di depan aja 
             Admin: baik kak, atas nama siapa dan dikirim ke mana ya kak? 
             Customer: atas nama Yudha PT Indokoin Semesta 081213141516 kirim ke Sequis Tower, Jl. Jenderal Sudirman 
             No. Kav. 71 (Lantai 7 / Lantai 25), RT.5/RW.3, Senayan, Kec. Kebayoran Baru, Kota Jakarta Selatan, DKI Jakarta 12190 
@@ -68,9 +68,11 @@ class OrderItem(BaseModel):
     sleeve_type: Optional[str] = Field(
         default=None, 
         description="""Tipe panjang lengan pada tipe produk `Kaos`, `Kaos Polo`, dan `Jersey`. 
-        jika permintaan pelanggan di percakapan adalah lengan pendek, maka isi dengan `Short Sleeve`.
-        jika permintaan pelanggan di percakapan adalah lengan panjang, maka isi dengan `Long Sleeve`. 
-        isi dengan null untuk tipe produk selain `Kaos`, `Kaos Polo`, dan `Jersey`, yaitu `Topi`, `Tote Bag Velcro`, `Tote Bag Zipper`, atau jika panjang lengan tidak disebutkan."""
+        jika di percakapan disebutkan lengan pendek, maka isi dengan `Short Sleeve`.
+        jika di percakapan disebutkan lengan panjang, maka isi dengan `Long Sleeve`. 
+        jika di percakapan disebutkan oversize, maka isi dengan `Oversize`.
+        jika di percakapan disebutkan raglan, maka isi dengan `Raglan`.
+        isi dengan null untuk tipe produk `Topi`, `Tote Bag Velcro`, `Tote Bag Zipper`, atau jika panjang lengan tidak disebutkan."""
     )
 
     material: Optional[str] = Field(
@@ -126,7 +128,7 @@ class OrderItem(BaseModel):
     customization_type: Optional[str] = Field(
         default=None,
         description=(
-            "Jenis kustomisasi yang tersedia adalah `Sablon DTF`, `Sablon Polyflex Glow in The Dark`, `Sablon Polyflex Bludru`, `Sablon Polyflex Metallic`, dan `Bordir Komputer`"
+            "Jenis kustomisasi yang tersedia adalah `Sablon UV`, `Sablon DTF`, `Sablon Polyflex Glow in The Dark`, `Sablon Polyflex Bludru`, `Sablon Polyflex Metallic`, dan `Bordir Komputer`"
             "Isi dengan null selain jenis kustomisasi-kustomisasi tersebut atau jika jenis kustomisasi tidak disebutkan di percakapan."
         ),
     )
@@ -163,10 +165,11 @@ class OrderItem(BaseModel):
     )
 
     size_breakdown: List[SizeItem] = Field(
-        ...,
+        default_factory=list,
         description=(
             "Daftar rincian jumlah per ukuran yang dipesan "
             "(gunakan `All Size` hanya untuk `Topi`, dan gunakan `25x35 cm`, `30x35 cm`, `30x40 cm`, atau `35x40 cm` untuk `Tote Bag Velcro` & `Tote Bag Zipper`)"
+            "kembalikan array kosong `[]` jika rincian jumlah ukuran tidak disebutkan di teks percakapan (misalnya dikirim lewat gambar atau menyusul)"
         ),
     )
 
