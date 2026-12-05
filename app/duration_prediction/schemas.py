@@ -24,7 +24,7 @@ class PredictionOrderItem(BaseModel):
         default=None,
         description="Jenis kustomisasi: `Sablon`, `Bordir`, atau null"
     )
-    customization_notes: Optional[str] = Field(
+    customization_code: Optional[str] = Field(
         default=None,
         description="Kode posisi sablon/bordir: `A1` s/d `A9`, atau null"
     )
@@ -46,8 +46,8 @@ class DurationPredictRequest(BaseModel):
                         "product_type": "Kaos",
                         "sleeve_type": "Short Sleeve",
                         "material": "Cotton Combed 30s",
-                        "customization_type": "Sablon",
-                        "customization_notes": "A4",
+                        "customization_type": "Sablon DTF",
+                        "customization_code": "A4",
                         "size_breakdown": [
                             {"size": "M", "quantity": 30},
                             {"size": "L", "quantity": 50},
@@ -57,9 +57,9 @@ class DurationPredictRequest(BaseModel):
                     {
                         "product_type": "Topi",
                         "sleeve_type": None,
-                        "material": "Bahan Topi Baseball",
-                        "customization_type": "Bordir",
-                        "customization_notes": None,
+                        "material": "Baseball",
+                        "customization_type": "Bordir Komputer",
+                        "customization_code": "1T",
                         "size_breakdown": [
                             {"size": "All Size", "quantity": 100}
                         ]
