@@ -297,7 +297,7 @@ Extracts customer information, agreed deadline, and itemized product orders from
       "material": "Cotton Combed 30s",
       "color": "Navy Tua",
       "customization_type": "Sablon",
-      "customization_notes": "A4",
+      "customization_code": "A4",
       "size_breakdown": [
         { "size": "M", "quantity": 30 },
         { "size": "L", "quantity": 50 },
@@ -310,7 +310,7 @@ Extracts customer information, agreed deadline, and itemized product orders from
       "material": "Bahan Topi Baseball",
       "color": "Hitam Solid",
       "customization_type": "Bordir",
-      "customization_notes": "1T",
+      "customization_code": "1T",
       "size_breakdown": [
         { "size": "All Size", "quantity": 100 }
       ]
@@ -347,7 +347,7 @@ Predicts the estimated production duration (in days) and expected completion dat
       "sleeve_type": "Short Sleeve",
       "material": "Cotton Combed 30s",
       "customization_type": "Sablon",
-      "customization_notes": "A4",
+      "customization_code": "A4",
       "size_breakdown": [
         { "size": "M", "quantity": 30 },
         { "size": "L", "quantity": 50 },
@@ -359,7 +359,7 @@ Predicts the estimated production duration (in days) and expected completion dat
       "sleeve_type": null,
       "material": "Bahan Topi Baseball",
       "customization_type": "Bordir",
-      "customization_notes": "1T",
+      "customization_code": "1T",
       "size_breakdown": [
         { "size": "All Size", "quantity": 100 }
       ]

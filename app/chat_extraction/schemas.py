@@ -155,7 +155,7 @@ class OrderItem(BaseModel):
         ),
     )
 
-    customization_notes: Optional[str] = Field(
+    customization_code: Optional[str] = Field(
         default=None, description="""Kode detail posisi/area Sablon atau Bordir berdasarkan tipe produk:
 
         A. Khusus `Kaos` dan `Kaos Polo`:
@@ -212,7 +212,7 @@ class ChatExtractResponse(BaseModel):
                         "material": "Lacoste Cotton Pique",
                         "color": "Navy Tua",
                         "customization_type": "Bordir Komputer",
-                        "customization_notes": "A2",
+                        "customization_code": "A2",
                         "size_breakdown": [
                             {"size": "M", "quantity": 30},
                             {"size": "L", "quantity": 50},
@@ -226,7 +226,7 @@ class ChatExtractResponse(BaseModel):
                         "material": "Baseball",
                         "color": "Hitam Solid",
                         "customization_type": "Bordir Komputer",
-                        "customization_notes": "1T",
+                        "customization_code": "1T",
                         "size_breakdown": [
                             {"size": "All Size", "quantity": 150}
                         ],
@@ -237,7 +237,7 @@ class ChatExtractResponse(BaseModel):
                         "material": "Kanvas",
                         "color": "Cream",
                         "customization_type": "Sablon DTF",
-                        "customization_notes": "1S 25x20",
+                        "customization_code": "1S 25x20",
                         "size_breakdown": [
                             {"size": "30x40 cm", "quantity": 100}
                         ],

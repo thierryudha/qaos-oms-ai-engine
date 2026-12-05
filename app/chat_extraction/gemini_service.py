@@ -77,7 +77,7 @@ def _build_system_instruction() -> str:
             - `material`
             - `color`
             - `customization_type`
-            - `customization_notes`
+            - `customization_code`
             jika salah satu saja dari keenam atribut tersebut berbeda (misal tipe produk sama tetapi warna berbeda, tipe sleeve (Short Sleeve atau Long Sleeve) berbeda, material/bahan berbeda, atau posisi bordir/sablonnya berbeda), wajib dipisah menjadi objek key `items` baru.
             4. aturan ukuran (`size_breakdown`): hanya cantumkan ukuran yang benar-benar dipesan dengan `quantity` > 0. Jika rincian jumlah ukuran tidak disebutkan di teks percakapan (misal dikirim melalui gambar atau menyusul), wajib kembalikan array kosong `[]`, jangan mengarang ukuran.
             5. apabila teks input sama sekali tidak memuat rincian pemesanan produk, kembalikan array `items` dengan array kosong `[]`.
