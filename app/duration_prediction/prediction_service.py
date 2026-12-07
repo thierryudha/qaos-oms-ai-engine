@@ -101,7 +101,6 @@ class DurationPredictionService:
                 if total_qty > 450:
                     raw_pred += (total_qty - 450) / 50.0
                 estimated_days = max(1, math.ceil(raw_pred))
-                estimated_days = max(1, math.ceil(float(raw_pred)))
             except Exception as e:
                 logger.error(f"Inferensi ML gagal, beralih ke heuristic fallback: {e}")
                 estimated_days = self._heuristic_fallback(payload, total_qty)
@@ -132,6 +131,9 @@ class DurationPredictionService:
         custom_method = self._normalize_custom_method(primary_item.customization_type)
         print_config_code = self._extract_print_code(primary_item.customization_code)
 
+        stock_status = (payload.stock_status or "Ready").strip()
+        order_priority = (payload.order_priority or "Normal").strip()
+
         return pd.DataFrame([{
             "product_type": product_type,
             "material": material,
@@ -139,8 +141,8 @@ class DurationPredictionService:
             "print_config_code": print_config_code,
             "total_qty": int(total_qty),
             "order_month": int(start_date.month),
-            "stock_status": "Ready",
-            "order_priority": "Normal",
+            "stock_status": stock_status,
+            "order_priority": order_priority,
         }])
 
 

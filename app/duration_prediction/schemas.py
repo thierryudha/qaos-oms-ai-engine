@@ -24,7 +24,7 @@ class PredictionOrderItem(BaseModel):
         default=None,
         description="Jenis kustomisasi: `Sablon`, `Bordir`, atau null"
     )
-    customization_notes: Optional[str] = Field(
+    customization_code: Optional[str] = Field(
         default=None,
         description="Kode posisi sablon/bordir: `A1` s/d `A9`, atau null"
     )
@@ -41,13 +41,15 @@ class DurationPredictRequest(BaseModel):
         json_schema_extra={
             "example": {
                 "order_date": "2026-11-28",
+                "stock_status": "Ready",
+                "order_priority": "Normal",
                 "items": [
                     {
                         "product_type": "Kaos",
                         "sleeve_type": "Short Sleeve",
                         "material": "Cotton Combed 30s",
-                        "customization_type": "Sablon",
-                        "customization_notes": "A4",
+                        "customization_type": "Sablon DTF",
+                        "customization_code": "A4",
                         "size_breakdown": [
                             {"size": "M", "quantity": 30},
                             {"size": "L", "quantity": 50},
@@ -57,9 +59,9 @@ class DurationPredictRequest(BaseModel):
                     {
                         "product_type": "Topi",
                         "sleeve_type": None,
-                        "material": "Bahan Topi Baseball",
-                        "customization_type": "Bordir",
-                        "customization_notes": None,
+                        "material": "Baseball",
+                        "customization_type": "Bordir Komputer",
+                        "customization_code": "1T",
                         "size_breakdown": [
                             {"size": "All Size", "quantity": 100}
                         ]
@@ -73,6 +75,14 @@ class DurationPredictRequest(BaseModel):
         default=None,
         description="Tanggal pesanan dibuat dalam format `YYYY-MM-DD` (opsional, default hari ini)"
     )
+    stock_status: Optional[str] = Field(
+        default="Ready",
+        description="Status ketersediaan stok bahan baku: `Ready` atau `Kosong` (default: `Ready`)"
+    )
+    order_priority: Optional[str] = Field(
+        default="Normal",
+        description="Prioritas/status antrean pesanan: `Normal` atau `Urgent` / `Express` (default: `Normal`)"
+    )
     items: List[PredictionOrderItem] = Field(
         ...,
         min_length=1,
@@ -84,10 +94,10 @@ class DurationPredictResponse(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "estimated_days": 5,
-                "estimated_completion_date": "2026-12-03",
+                "estimated_days": 8,
+                "estimated_completion_date": "2026-12-09",
                 "total_quantity": 200,
-                "model_version": "random-forest-v1"
+                "model_version": "gradient-boosting-tuned-v1"
             }
         }
     )
