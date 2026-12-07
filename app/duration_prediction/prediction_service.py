@@ -1,11 +1,15 @@
 import os
 import math
+import logging
 from datetime import datetime, timedelta
 import joblib
 import pandas as pd
 from app.duration_prediction.schemas import DurationPredictRequest, DurationPredictResponse
 
-MODEL_PATH = os.path.join("models", "duration_model.joblib")
+logger = logging.getLogger("qaos_oms_ai_engine.duration")
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "duration_model.joblib")
 
 
 class DurationPredictionService:
@@ -15,9 +19,55 @@ class DurationPredictionService:
         self._load_model()
 
     def _load_model(self):
-        if os.path.exists(MODEL_PATH):
-            self.model = joblib.load(MODEL_PATH)
-            self.model_version = "sklearn-regressor-v1"
+        if not os.path.exists(MODEL_PATH):
+            logger.warning(f"File model tidak ditemukan di: {MODEL_PATH}")
+            return
+
+        try:
+            loaded = joblib.load(MODEL_PATH)
+            if isinstance(loaded, dict) and "model" in loaded:
+                self.model = loaded["model"]
+                self.model_version = "gradient-boosting-tuned-v1"
+            else:
+                self.model = loaded
+                self.model_version = "sklearn-regressor-v1"
+            logger.info(f"Berhasil memuat model ML: {self.model_version}")
+        except Exception as e:
+            logger.error(f"Gagal memuat model ML dari {MODEL_PATH}: {e}")
+            self.model = None
+
+    def _normalize_product_type(self, raw_product: str) -> str:
+        mapping = {
+            "Kaos Oblong": "Kaos",
+            "Polo Shirt": "Kaos Polo",
+        }
+        cleaned = (raw_product or "Kaos").strip()
+        return mapping.get(cleaned, cleaned)
+
+    def _normalize_custom_method(self, raw_method: str) -> str:
+        cleaned = (raw_method or "Polos").strip()
+        lower = cleaned.lower()
+        if any(k in lower for k in ["glow", "bludru", "flock", "metallic"]):
+            return "Sablon Polyflex Khusus"
+        if lower == "sablon":
+            return "Sablon DTF"
+        if lower == "bordir":
+            return "Bordir Komputer"
+        return cleaned
+
+    def _extract_print_code(self, raw_notes: str) -> str:
+        if not raw_notes:
+            return "Tidak Ada"
+        return str(raw_notes).split(" - ")[0].strip()
+
+    def _add_business_days(self, start_date: datetime, business_days: int) -> datetime:
+        current = start_date
+        added = 0
+        while added < business_days:
+            current += timedelta(days=1)
+            if current.weekday() < 5:  # 0=Senin .. 4=Jumat
+                added += 1
+        return current
 
     def predict(self, payload: DurationPredictRequest) -> DurationPredictResponse:
         total_qty = sum(
@@ -26,7 +76,6 @@ class DurationPredictionService:
             for size_item in item.size_breakdown
         )
 
-        # Hitung estimasi tanggal mulai
         if payload.order_date:
             try:
                 start_date = datetime.strptime(payload.order_date, "%Y-%m-%d")
@@ -36,12 +85,10 @@ class DurationPredictionService:
             start_date = datetime.now()
 
         if self.model is not None:
-            # TODO: Sesuaikan nama kolom DataFrame ini dengan fitur final hasil training DS & AE
-            features_df = self._prepare_features(payload, total_qty)
+            features_df = self._prepare_features(payload, total_qty, start_date)
             raw_pred = self.model.predict(features_df)[0]
             estimated_days = max(1, math.ceil(float(raw_pred)))
         else:
-            # Baseline sementara sebelum file .joblib selesai dilatih
             has_embroidery = any(
                 (item.customization_type or "").lower() == "bordir"
                 for item in payload.items
@@ -49,7 +96,7 @@ class DurationPredictionService:
             base_days = math.ceil(total_qty / 40) + (2 if has_embroidery else 1)
             estimated_days = max(2, base_days)
 
-        completion_date = (start_date + timedelta(days=estimated_days)).strftime("%Y-%m-%d")
+        completion_date = self._add_business_days(start_date, estimated_days).strftime("%Y-%m-%d")
 
         return DurationPredictResponse(
             estimated_days=estimated_days,
@@ -58,17 +105,28 @@ class DurationPredictionService:
             model_version=self.model_version,
         )
 
-    def _prepare_features(self, payload: DurationPredictRequest, total_qty: int) -> pd.DataFrame:
-        # Ambil item dengan total quantity terbanyak sebagai primary_item
+    def _prepare_features(
+        self, payload: DurationPredictRequest, total_qty: int, start_date: datetime
+    ) -> pd.DataFrame:
         primary_item = max(
             payload.items,
             key=lambda item: sum(s.quantity for s in item.size_breakdown)
         )
+
+        product_type = self._normalize_product_type(primary_item.product_type)
+        material = (primary_item.material or "Cotton Combed 30s").strip()
+        custom_method = self._normalize_custom_method(primary_item.customization_type)
+        print_config_code = self._extract_print_code(primary_item.customization_notes)
+
         return pd.DataFrame([{
-            "product_type": primary_item.product_type,
-            "customization_type": primary_item.customization_type or "Polos",
-            "total_quantity": total_qty,
-            "item_variants_count": len(payload.items)
+            "product_type": product_type,
+            "material": material,
+            "custom_method": custom_method,
+            "print_config_code": print_config_code,
+            "total_qty": int(total_qty),
+            "order_month": int(start_date.month),
+            "stock_status": "Ready",
+            "order_priority": "Normal",
         }])
 
 
