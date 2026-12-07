@@ -20,7 +20,7 @@ This microservice powers two core intelligent capabilities consumed by the main 
 - [Core Features](#core-features)
   - [1. LLM WhatsApp Chat Extraction](#1-llm-whatsapp-chat-extraction)
   - [2. ML Production Duration Prediction](#2-ml-production-duration-prediction)
-- [Model Evaluation & Comparison (Placeholder)](#model-evaluation--comparison-placeholder)
+- [Model Evaluation & Comparison](#model-evaluation--comparison)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Local Setup & Installation](#local-setup--installation)
@@ -69,7 +69,7 @@ flowchart LR
     Express -- "POST /api/v1/extract-orders\n(HTTP Timeout >= 40s)" --> Router
     Express -- "POST /api/v1/duration-prediction/predict" --> Router
     ChatSvc -- "Structured JSON Output" --> Gemini["Google Gemini API\n(Primary + 2 Fallbacks)"]
-    PredSvc --> ModelFile["models/duration_model.joblib\n(or Heuristic Baseline)"]
+    PredSvc --> ModelFile["app/duration_prediction/duration_model.joblib\n(Gradient Boosting Tuned + Heuristic Fallback)"]
 ```
 
 ### LLM Cascading Fallback & Timeout Flow
@@ -106,15 +106,41 @@ flowchart TD
 ### 2. ML Production Duration Prediction
 *Engineered by **Naqib Zuhair Al-Hudri***
 
-- **Decoupled Feature Engineering Pipeline:** Accepts an order item structure aligned with the OMS form and chat extraction output (`DurationPredictRequest`), then transforms it in `_prepare_features()` using the highest-quantity item as the primary item (`product_type`, `customization_type`, `total_quantity`, `item_variants_count`).
-- **Graceful Model Loading & Heuristic Fallback:** Automatically loads the trained artifact from `models/duration_model.joblib` (`sklearn-regressor-v1`) when available. While awaiting the cleaned historical dataset from the Data Science team, the service seamlessly falls back to a deterministic rule-based baseline (`baseline-heuristic-v0`) so downstream Express.js integration is never blocked.
-- **Date Computation:** Computes both `estimated_days` and `estimated_completion_date` (`YYYY-MM-DD`) relative to `order_date` (defaulting to the current date if omitted).
+- **Catalog-Synchronized Feature Engineering Pipeline:** Transforms incoming order payloads (`DurationPredictRequest`) using the highest-quantity item as the primary item (`product_type`, `material`, `customization_type`, `customization_code`) alongside `total_qty`, `order_month`, `stock_status`, and `order_priority`. Automatically normalizes catalog variants (e.g., `Kaos Oblong` $\rightarrow$ `Kaos`, `Polo Shirt` $\rightarrow$ `Kaos Polo`, special polyflex materials $\rightarrow$ `Sablon Polyflex Khusus`).
+- **Tuned Gradient Boosting Regressor & Graceful Fallback:** Loads the trained Scikit-Learn pipeline artifact from `app/duration_prediction/duration_model.joblib` (`gradient-boosting-tuned-v1`), while retaining a deterministic rule-based heuristic fallback (`baseline-heuristic-v0`) if the model artifact is unavailable.
+- **Monday–Friday Business Calendar Computation:** Rounds raw predictions up (`math.ceil`) to whole working days and calculates `estimated_completion_date` (`YYYY-MM-DD`) strictly along a Monday–Friday workshop schedule (skipping Saturday and Sunday).
 
 ---
 
-## Model Evaluation & Comparison (Placeholder)
+## Model Evaluation & Comparison
 
-> **Status:** *Awaiting cleaned historical order dataset from the Data Science team. Once training and experimentation are completed, populate the table below with the comparison of at least 2 models or 2 configurations evaluated on the exact same test split and metrics.*
+### Dataset & Data Source Attribution
+- **Dataset Source:** Historical & operational order records provided by **PT QA'OS Kreasi Indonesia** and curated by the **Data Science team** (`Data_Lengkap` sheet, 316 total rows: **300 labeled historical production records** for model training/evaluation and **16 unlabeled live transaction records** from October–November 2026 for end-to-end inference validation).
+- **Target Variable:** Production completion duration in working days (`Estimasi Durasi Produksi (Hari)`, ranging from **5 to 18 working days**, peaking at 7 days).
+- **Train / Test Split:** **80% Training Set (240 rows)** and **20% Hold-Out Test Set (60 rows)** (`random_state=42`), evaluated with **5-Fold Cross-Validation** during hyperparameter tuning.
+- **Selected Production Model:** **Gradient Boosting Regressor (Tuned)** (`gradient-boosting-tuned-v1`).
+
+### Preprocessing, Distribution & Imbalance / Outlier Analysis
+1. **Feature Standardization & Encoding:** Categorical features (`product_type`, `material`, `custom_method`, `print_config_code`, `stock_status`, `order_priority`) are encoded via `OneHotEncoder(handle_unknown="ignore")`, while numerical features (`total_qty`, `order_month`) are scaled using `StandardScaler` inside a unified Scikit-Learn `Pipeline` to prevent data leakage.
+2. **Product & Target Distribution Check:** Exploratory analysis confirmed a natural right-skewed distribution matching MSME order volume (`Kaos Oblong` as the highest-volume category, followed by `Polo Shirt` and `Jersey`). Because this is a continuous regression task rather than discrete classification, target values were preserved without synthetic oversampling to avoid distorting real workshop lead times.
+3. **IQR Outlier Analysis (Bulk Orders):** Interquartile Range (`1.5 * IQR`) analysis identified **13 high-quantity records (240–450 pcs)**. Domain verification confirmed these represent valid B2B/institutional bulk orders rather than data-entry errors; therefore, all 13 records were retained so the model accurately generalizes to large batch orders.
+
+### Model Comparison & Hyperparameter Tuning Impact 
+
+All candidate models were trained and evaluated on the exact same 20% hold-out test set (`60 rows`) using **Mean Absolute Error (MAE)**, **Root Mean Squared Error (RMSE)**, and **Coefficient of Determination ($R^2$)**:
+
+| Model / Configuration | Key Hyperparameters | MAE (Days) $\downarrow$ | RMSE (Days) $\downarrow$ | $R^2$ Score $\uparrow$ | Notes |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Ridge Regression (Baseline Linear)** | `alpha=1.0` | 1.5865 | 2.0124 | 0.5757 | Linear baseline; underfits non-linear stock/quantity jumps |
+| **Gradient Boosting (Default)** | `n_estimators=200, learning_rate=0.1, max_depth=3` | 1.5389 | 1.9116 | 0.6172 | Before tuning; slight overfitting on 240 training rows |
+| **Random Forest (Tuned)** | `n_estimators=300, max_depth=6, min_samples_leaf=4` | 1.5073 | 1.9705 | 0.5932 | Higher regularization slightly increased bias |
+| **Random Forest (Default)** | `n_estimators=200, max_depth=None` | 1.4433 | 1.9398 | 0.6058 | Strong untuned tree baseline |
+| **Gradient Boosting (Tuned)** | `learning_rate=0.03, max_depth=3, min_samples_leaf=2, n_estimators=100` | **1.3902** | **1.8426** | **0.6443** | **Selected Production Model (`gradient-boosting-tuned-v1`)** |
+
+### Key Findings & Model Selection Rationale
+- **Impact of Hyperparameter Tuning (`GridSearchCV` 5-Fold CV):** Tuning `Gradient Boosting Regressor` by lowering `learning_rate` (`0.1` $\rightarrow$ `0.03`), constraining tree count (`200` $\rightarrow$ `100`), and enforcing `min_samples_leaf=2` reduced hold-out **MAE by 9.66%** (from `1.5389` to `1.3902` days), reduced **RMSE** from `1.9116` to `1.8426` days, and improved **$R^2$** from `0.6172` to `0.6443`.
+- **Why Tree-Based Boosting Won:** Production lead time exhibits non-linear step changes (e.g., empty raw material stock adds a discrete +3-day procurement delay regardless of small order size), which `Gradient Boosting` captures significantly better than linear `Ridge Regression`.
+- **Hold-Out & Live Validation:** On the 16 unlabeled live transactions (`INV-QA-202610-001` to `INV-QA-202611-006`), the tuned model produced realistic workshop schedules: 7 working days for ready-stock DTF/Jersey orders (12–90 pcs), 10 working days for 100-pc embroidered hats, and 11 working days for out-of-stock special polyflex orders.
 
 ### Dataset & Experiment Summary (Placeholder)
 - **Dataset Source:** Historical order & production records from PT QA'OS Kreasi Indonesia (`[TBD: N rows, date range YYYY-MM to YYYY-MM]`)
@@ -170,9 +196,11 @@ qaos-oms-ai-engine/
 │   │   ├── schemas.py                  # Request/Response Pydantic schemas & catalog specs
 │   │   └── gemini_service.py           # Gemini client, fallback chain, timeout & WIB grounding
 │   └── duration_prediction/
+│       ├── __init__.py
+│       ├── duration_model.joblib       # Serialized Gradient Boosting (Tuned)
 │       ├── router.py                   # POST /api/v1/duration-prediction/predict
 │       ├── schemas.py                  # Prediction Request/Response Pydantic schemas
-│       └── prediction_service.py       # Joblib model loader, feature prep & baseline fallback
+│       └── prediction_service.py       # Joblib model loader, feature prep & business-day logic
 ├── docs/
 │   └── openapi.json                    # Exported OpenAPI specification for Web Dev handoff
 ├── models/                             # (Created when trained) Trained .joblib ML artifacts
@@ -371,10 +399,10 @@ Predicts the estimated production duration (in days) and expected completion dat
 #### Response (`200 OK`)
 ```json
 {
-  "estimated_days": 7,
-  "estimated_completion_date": "2026-12-05",
+  "estimated_days": 8,
+  "estimated_completion_date": "2026-12-09",
   "total_quantity": 200,
-  "model_version": "baseline-heuristic-v0"
+  "model_version": "gradient-boosting-tuned-v1"
 }
 ```
 
