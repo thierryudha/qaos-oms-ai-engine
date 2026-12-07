@@ -116,7 +116,7 @@ class DurationPredictionService:
         product_type = self._normalize_product_type(primary_item.product_type)
         material = (primary_item.material or "Cotton Combed 30s").strip()
         custom_method = self._normalize_custom_method(primary_item.customization_type)
-        print_config_code = self._extract_print_code(primary_item.customization_notes)
+        print_config_code = self._extract_print_code(primary_item.customization_code)
 
         return pd.DataFrame([{
             "product_type": product_type,
