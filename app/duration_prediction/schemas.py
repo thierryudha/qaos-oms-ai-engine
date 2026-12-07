@@ -41,6 +41,8 @@ class DurationPredictRequest(BaseModel):
         json_schema_extra={
             "example": {
                 "order_date": "2026-11-28",
+                "stock_status": "Ready",
+                "order_priority": "Normal",
                 "items": [
                     {
                         "product_type": "Kaos",
@@ -73,6 +75,14 @@ class DurationPredictRequest(BaseModel):
         default=None,
         description="Tanggal pesanan dibuat dalam format `YYYY-MM-DD` (opsional, default hari ini)"
     )
+    stock_status: Optional[str] = Field(
+        default="Ready",
+        description="Status ketersediaan stok bahan baku: `Ready` atau `Kosong` (default: `Ready`)"
+    )
+    order_priority: Optional[str] = Field(
+        default="Normal",
+        description="Prioritas/status antrean pesanan: `Normal` atau `Urgent` / `Express` (default: `Normal`)"
+    )
     items: List[PredictionOrderItem] = Field(
         ...,
         min_length=1,
@@ -84,10 +94,10 @@ class DurationPredictResponse(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "estimated_days": 5,
-                "estimated_completion_date": "2026-12-03",
+                "estimated_days": 8,
+                "estimated_completion_date": "2026-12-09",
                 "total_quantity": 200,
-                "model_version": "random-forest-v1"
+                "model_version": "gradient-boosting-tuned-v1"
             }
         }
     )
