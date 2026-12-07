@@ -69,6 +69,14 @@ class DurationPredictionService:
                 added += 1
         return current
 
+    def _heuristic_fallback(self, payload: DurationPredictRequest, total_qty: int) -> int:
+        has_embroidery = any(
+            "bordir" in (item.customization_type or "").lower()
+            for item in payload.items
+        )
+        base_days = math.ceil(total_qty / 40) + (2 if has_embroidery else 1)
+        return max(2, base_days)
+
     def predict(self, payload: DurationPredictRequest) -> DurationPredictResponse:
         total_qty = sum(
             size_item.quantity
@@ -84,17 +92,23 @@ class DurationPredictionService:
         else:
             start_date = datetime.now()
 
+        active_version = self.model_version
+
         if self.model is not None:
-            features_df = self._prepare_features(payload, total_qty, start_date)
-            raw_pred = self.model.predict(features_df)[0]
-            estimated_days = max(1, math.ceil(float(raw_pred)))
+            try:
+                features_df = self._prepare_features(payload, total_qty, start_date)
+                raw_pred = float(self.model.predict(features_df)[0])
+                if total_qty > 450:
+                    raw_pred += (total_qty - 450) / 50.0
+                estimated_days = max(1, math.ceil(raw_pred))
+                estimated_days = max(1, math.ceil(float(raw_pred)))
+            except Exception as e:
+                logger.error(f"Inferensi ML gagal, beralih ke heuristic fallback: {e}")
+                estimated_days = self._heuristic_fallback(payload, total_qty)
+                active_version = "baseline-heuristic-v0"
         else:
-            has_embroidery = any(
-                (item.customization_type or "").lower() == "bordir"
-                for item in payload.items
-            )
-            base_days = math.ceil(total_qty / 40) + (2 if has_embroidery else 1)
-            estimated_days = max(2, base_days)
+            estimated_days = self._heuristic_fallback(payload, total_qty)
+            active_version = "baseline-heuristic-v0"
 
         completion_date = self._add_business_days(start_date, estimated_days).strftime("%Y-%m-%d")
 
@@ -102,7 +116,7 @@ class DurationPredictionService:
             estimated_days=estimated_days,
             estimated_completion_date=completion_date,
             total_quantity=total_qty,
-            model_version=self.model_version,
+            model_version=active_version,
         )
 
     def _prepare_features(
