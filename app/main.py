@@ -29,8 +29,9 @@ app.add_middleware(
     expose_headers=["X-Model-Used"],
 )
 
-@app.get(
+@app.api_route(
     "/health",
+    methods=["GET", "HEAD"],
     tags=["System"],
     summary="Health Check Layanan AI"
 )
