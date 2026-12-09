@@ -1,0 +1,12 @@
+name: Wake Up Render Morning
+on:
+  schedule:
+    - cron: '50 0 * * 1-6' # 07:50 AM All day
+  workflow_dispatch:
+
+jobs:
+  wake-up:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render Health Endpoint
+        run: curl -f --retry 3 --retry-delay 10 -- max-time 60 https://qaos-oms-ai-engine.onrender.com/health
