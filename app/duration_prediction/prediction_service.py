@@ -96,10 +96,20 @@ class DurationPredictionService:
 
         if self.model is not None:
             try:
-                features_df = self._prepare_features(payload, total_qty, start_date)
-                raw_pred = float(self.model.predict(features_df)[0])
-                if total_qty > 450:
-                    raw_pred += (total_qty - 450) / 50.0
+                item_predictions = []
+                for item in payload.items:
+                    item_qty = sum(s.quantity for s in item.size_breakdown)
+                    features_df = self._prepare_item_features(payload, item, item_qty, start_date)
+
+                    pred = float(self.model.predict(features_df)[0])
+                    if item_qty > 450:
+                        pred += (item_qty - 450) / 50.0
+                    item_predictions.append(pred)
+
+                raw_pred = max(item_predictions)
+                if len(payload.items) > 1:
+                    raw_pred += 1.0
+
                 estimated_days = max(1, math.ceil(raw_pred))
             except Exception as e:
                 logger.error(f"Inferensi ML gagal, beralih ke heuristic fallback: {e}")
@@ -118,18 +128,13 @@ class DurationPredictionService:
             model_version=active_version,
         )
 
-    def _prepare_features(
-        self, payload: DurationPredictRequest, total_qty: int, start_date: datetime
+    def _prepare_item_features(
+        self, payload: DurationPredictRequest, item, item_qty: int, start_date: datetime
     ) -> pd.DataFrame:
-        primary_item = max(
-            payload.items,
-            key=lambda item: sum(s.quantity for s in item.size_breakdown)
-        )
-
-        product_type = self._normalize_product_type(primary_item.product_type)
-        material = (primary_item.material or "Cotton Combed 30s").strip()
-        custom_method = self._normalize_custom_method(primary_item.customization_type)
-        print_config_code = self._extract_print_code(primary_item.customization_code)
+        product_type = self._normalize_product_type(item.product_type)
+        material = (item.material or "Cotton Combed 30s").strip()
+        custom_method = self._normalize_custom_method(item.customization_type)
+        print_config_code = self._extract_print_code(item.customization_code)
 
         stock_status = (payload.stock_status or "Ready").strip()
         order_priority = (payload.order_priority or "Normal").strip()
@@ -139,7 +144,7 @@ class DurationPredictionService:
             "material": material,
             "custom_method": custom_method,
             "print_config_code": print_config_code,
-            "total_qty": int(total_qty),
+            "total_qty": int(item_qty),
             "order_month": int(start_date.month),
             "stock_status": stock_status,
             "order_priority": order_priority,
