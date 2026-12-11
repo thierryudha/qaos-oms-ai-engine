@@ -37,27 +37,51 @@ class DurationPredictionService:
             self.model = None
 
     def _normalize_product_type(self, raw_product: str) -> str:
-        mapping = {
-            "Kaos Oblong": "Kaos",
-            "Polo Shirt": "Kaos Polo",
-        }
         cleaned = (raw_product or "Kaos").strip()
-        return mapping.get(cleaned, cleaned)
+        mapping = {
+            "kaos oblong": "Kaos",
+            "kaos": "Kaos",
+            "polo shirt": "Kaos Polo",
+            "kaos polo": "Kaos Polo",
+            "polo": "Kaos Polo",
+            "jersey": "Jersey",
+            "topi": "Topi",
+            "tote bag": "Tote Bag Velcro",
+            "tote bag velcro": "Tote Bag Velcro",
+            "tote bag zipper": "Tote Bag Zipper",
+        }
+        return mapping.get(cleaned.lower(), cleaned)
 
     def _normalize_custom_method(self, raw_method: str) -> str:
-        cleaned = (raw_method or "Polos").strip()
-        lower = cleaned.lower()
-        if any(k in lower for k in ["glow", "bludru", "flock", "metallic"]):
-            return "Sablon Polyflex Khusus"
-        if lower == "sablon":
+        if not raw_method or not raw_method.strip():
             return "Sablon DTF"
-        if lower == "bordir":
+        cleaned = raw_method.strip()
+        lower = cleaned.lower()
+        if any(k in lower for k in ["glow", "bludru", "flock", "metallic", "polyflex"]):
+            return "Sablon Polyflex Khusus"
+        if lower in ["sablon", "sablon dtf", "dtf"]:
+            return "Sablon DTF"
+        if lower in ["bordir", "bordir komputer"]:
             return "Bordir Komputer"
+        if lower in ["uv", "sablon uv"]:
+            return "Sablon UV"
         return cleaned
 
+    def _normalize_order_priority(self, raw_priority: str) -> str:
+        cleaned = (raw_priority or "Normal").strip().lower()
+        if cleaned in ["mendesak", "urgent", "express", "high"]:
+            return "Mendesak"
+        return "Normal"
+
+    def _normalize_stock_status(self, raw_stock: str) -> str:
+        cleaned = (raw_stock or "Ready").strip().lower()
+        if cleaned in ["kosong", "out of stock", "empty", "indent"]:
+            return "Kosong"
+        return "Ready"
+
     def _extract_print_code(self, raw_notes: str) -> str:
-        if not raw_notes:
-            return "Tidak Ada"
+        if not raw_notes or not str(raw_notes).strip():
+            return "A1"
         return str(raw_notes).split(" - ")[0].strip()
 
     def _add_business_days(self, start_date: datetime, business_days: int) -> datetime:
@@ -136,8 +160,8 @@ class DurationPredictionService:
         custom_method = self._normalize_custom_method(item.customization_type)
         print_config_code = self._extract_print_code(item.customization_code)
 
-        stock_status = (payload.stock_status or "Ready").strip()
-        order_priority = (payload.order_priority or "Normal").strip()
+        stock_status = self._normalize_stock_status(payload.stock_status)
+        order_priority = self._normalize_order_priority(payload.order_priority)
 
         return pd.DataFrame([{
             "product_type": product_type,

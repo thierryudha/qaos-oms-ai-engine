@@ -10,7 +10,7 @@ class PredictionSizeItem(BaseModel):
 class PredictionOrderItem(BaseModel):
     product_type: str = Field(
         ...,
-        description="Jenis produk: `Kaos`, `Kaos Polo`, `Topi`, atau `Tote Bag`"
+        description="Jenis produk: `Kaos`, `Kaos Polo`, `Jersey`, `Topi`, `Tote Bag Velcro`, atau `Tote Bag Zipper`"
     )
     sleeve_type: Optional[str] = Field(
         default=None,
@@ -18,15 +18,15 @@ class PredictionOrderItem(BaseModel):
     )
     material: Optional[str] = Field(
         default=None,
-        description="Jenis bahan produk (misal: `Cotton Combed 30s`, `Lacoste Cotton Pique`, dll)"
+        description="Jenis bahan produk (misal: `Cotton Combed 30s`, `Cotton Combed 24s`, `Lacoste Cotton Pique`, `Dryfit Grade A`, `Polyester`, `Kanvas`, `Baseball`, `Embos Topo`)"
     )
     customization_type: Optional[str] = Field(
         default=None,
-        description="Jenis kustomisasi: `Sablon`, `Bordir`, atau null"
+        description="Jenis kustomisasi: `Sablon DTF`, `Sablon Polyflex Khusus`, `Bordir Komputer`, `Sablon UV`, atau null"
     )
     customization_code: Optional[str] = Field(
         default=None,
-        description="Kode posisi sablon/bordir: `A1` s/d `A9`, atau null"
+        description="Kode posisi sablon/bordir: `A1` s/d `A9`, `A-Custom`, `1T` s/d `3T` (Topi), `1S`/`2S` + ukuran (Tote Bag, misal `1S 25x35`), atau null"
     )
     size_breakdown: List[PredictionSizeItem] = Field(
         ...,
@@ -81,7 +81,7 @@ class DurationPredictRequest(BaseModel):
     )
     order_priority: Optional[str] = Field(
         default="Normal",
-        description="Prioritas/status antrean pesanan: `Normal` atau `Urgent` / `Express` (default: `Normal`)"
+        description="Prioritas/status antrean pesanan: `Normal` atau `Mendesak` (default: `Normal`)"
     )
     items: List[PredictionOrderItem] = Field(
         ...,
