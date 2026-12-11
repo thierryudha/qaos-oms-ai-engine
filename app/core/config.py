@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     
     ALLOWED_ORIGINS: str = "*"
 
+    AI_ENGINE_API_KEY: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
