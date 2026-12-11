@@ -106,7 +106,7 @@ flowchart TD
 ### 2. ML Production Duration Prediction
 *Engineered by **Naqib Zuhair Al-Hudri***
 
-- **Catalog-Synchronized Feature Engineering Pipeline:** Transforms incoming order payloads (`DurationPredictRequest`) using the highest-quantity item as the primary item (`product_type`, `material`, `customization_type`, `customization_code`) alongside `total_qty`, `order_month`, `stock_status`, and `order_priority`. Automatically normalizes catalog variants (e.g., `Kaos Oblong` $\rightarrow$ `Kaos`, `Polo Shirt` $\rightarrow$ `Kaos Polo`, special polyflex materials $\rightarrow$ `Sablon Polyflex Khusus`).
+- **Catalog-Synchronized Feature Engineering Pipeline:** Evaluates each order item (product_type, material, customization_type, customization_code, item_qty, order_month, stock_status, and order_priority), applies a bulk-volume scaling adjustment for items exceeding 450 pcs, takes the bottleneck (maximum) item duration, and adds a +1-day multi-item setup buffer when an order contains multiple distinct items.
 - **Tuned Gradient Boosting Regressor & Graceful Fallback:** Loads the trained Scikit-Learn pipeline artifact from `app/duration_prediction/duration_model.joblib` (`gradient-boosting-tuned-v1`), while retaining a deterministic rule-based heuristic fallback (`baseline-heuristic-v0`) if the model artifact is unavailable.
 - **Monday–Friday Business Calendar Computation:** Rounds raw predictions up (`math.ceil`) to whole working days and calculates `estimated_completion_date` (`YYYY-MM-DD`) strictly along a Monday–Friday workshop schedule (skipping Saturday and Sunday).
 
@@ -115,15 +115,18 @@ flowchart TD
 ## Model Evaluation & Comparison
 
 ### Dataset & Data Source Attribution
-- **Dataset Source:** Historical & operational order records provided by **PT QA'OS Kreasi Indonesia** and curated by the **Data Science team** (`Data_Lengkap` sheet, 316 total rows: **300 labeled historical production records** for model training/evaluation and **16 unlabeled live transaction records** from October–November 2026 for end-to-end inference validation).
+- **Dataset Source:** Curated by the A26-CS118 Data Science team based on business rules and operational records from **PT QA'OS Kreasi Indonesia** (`Data_Lengkap` sheet, 316 total rows):
+  - **300 Synthetic / Simulated Training Records (`Sumber_Label: Simulasi`):** Domain-rule-based synthetic records generated and labeled by the Data Science team to reflect realistic workshop production patterns (quantities, materials, print/embroidery complexity, stock availability, and urgency) because the MSME previously did not log historical production durations.
+  - **16 Real MSME Order Records (`Sumber_Label: Data Asli - Estimasi Belum Dicatat`):** Authentic transaction records from PT QA'OS Kreasi Indonesia (October–November 2026) without recorded duration labels, held out for end-to-end inference validation.
 - **Target Variable:** Production completion duration in working days (`Estimasi Durasi Produksi (Hari)`, ranging from **5 to 18 working days**, peaking at 7 days).
 - **Train / Test Split:** **80% Training Set (240 rows)** and **20% Hold-Out Test Set (60 rows)** (`random_state=42`), evaluated with **5-Fold Cross-Validation** during hyperparameter tuning.
 - **Selected Production Model:** **Gradient Boosting Regressor (Tuned)** (`gradient-boosting-tuned-v1`).
 
 ### Preprocessing, Distribution & Imbalance / Outlier Analysis
-1. **Feature Standardization & Encoding:** Categorical features (`product_type`, `material`, `custom_method`, `print_config_code`, `stock_status`, `order_priority`) are encoded via `OneHotEncoder(handle_unknown="ignore")`, while numerical features (`total_qty`, `order_month`) are scaled using `StandardScaler` inside a unified Scikit-Learn `Pipeline` to prevent data leakage.
-2. **Product & Target Distribution Check:** Exploratory analysis confirmed a natural right-skewed distribution matching MSME order volume (`Kaos Oblong` as the highest-volume category, followed by `Polo Shirt` and `Jersey`). Because this is a continuous regression task rather than discrete classification, target values were preserved without synthetic oversampling to avoid distorting real workshop lead times.
-3. **IQR Outlier Analysis (Bulk Orders):** Interquartile Range (`1.5 * IQR`) analysis identified **13 high-quantity records (240–450 pcs)**. Domain verification confirmed these represent valid B2B/institutional bulk orders rather than data-entry errors; therefore, all 13 records were retained so the model accurately generalizes to large batch orders.
+1. **Data Cleaning & Feature Engineering:** Filtered out 16 unlabeled live records from the 316 raw rows to isolate 300 valid labeled training samples, standardized product names (`Kaos Oblong` $\rightarrow$ `Kaos`, `Polo Shirt` $\rightarrow$ `Kaos Polo`), consolidated special polyflex materials (`glow`, `bludru`, `flock`, `metallic`) into `Sablon Polyflex Khusus`, extracted base print position codes (`print_config_code`), and derived `order_month` from order dates.
+2. **Feature Standardization & Encoding:** Categorical features (`product_type`, `material`, `custom_method`, `print_config_code`, `stock_status`, `order_priority`) are encoded via `OneHotEncoder(handle_unknown="ignore")`, while numerical features (`total_qty`, `order_month`) are scaled using `StandardScaler` inside a unified Scikit-Learn `Pipeline` to prevent data leakage.
+3. **Product & Target Distribution Check:** Exploratory analysis confirmed a natural right-skewed distribution matching MSME order volume (`Kaos Oblong` as the highest-volume category, followed by `Polo Shirt` and `Jersey`). Because this is a continuous regression task rather than discrete classification, target values were preserved without synthetic oversampling to avoid distorting real workshop lead times.
+4. **IQR Outlier Analysis (Bulk Orders):** Interquartile Range (`1.5 * IQR`) analysis identified **13 high-quantity records (240–450 pcs)**. Domain verification confirmed these represent valid B2B/institutional bulk orders rather than data-entry errors; therefore, all 13 records were retained so the model accurately generalizes to large batch orders.
 
 ### Model Comparison & Hyperparameter Tuning Impact 
 
@@ -142,24 +145,6 @@ All candidate models were trained and evaluated on the exact same 20% hold-out t
 - **Why Tree-Based Boosting Won:** Production lead time exhibits non-linear step changes (e.g., empty raw material stock adds a discrete +3-day procurement delay regardless of small order size), which `Gradient Boosting` captures significantly better than linear `Ridge Regression`.
 - **Hold-Out & Live Validation:** On the 16 unlabeled live transactions (`INV-QA-202610-001` to `INV-QA-202611-006`), the tuned model produced realistic workshop schedules: 7 working days for ready-stock DTF/Jersey orders (12–90 pcs), 10 working days for 100-pc embroidered hats, and 11 working days for out-of-stock special polyflex orders.
 
-### Dataset & Experiment Summary (Placeholder)
-- **Dataset Source:** Historical order & production records from PT QA'OS Kreasi Indonesia (`[TBD: N rows, date range YYYY-MM to YYYY-MM]`)
-- **Target Variable:** Actual production duration in days (`actual_production_days`)
-- **Train / Validation / Test Split:** `[TBD: e.g., 70% / 15% / 15% or 5-Fold Cross-Validation]`
-- **Selected Production Model:** `[TBD: Model Name & Version]`
-
-### Model / Configuration Comparison Table
-
-| Model / Configuration | Key Hyperparameters / Features | MAE (Days) | RMSE (Days) | R² Score | Avg. Inference Latency (ms) | Status / Notes |
-| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Baseline (Heuristic v0)** | Rule-based (`qty / 40 + embroidery offset`) | `[TBD]` | `[TBD]` | `[TBD]` | `< 1 ms` | Current active fallback |
-| **Model A: `[TBD, e.g., Random Forest Regressor]`** | `[TBD: e.g., n_estimators=200, max_depth=10]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD: Candidate 1]` |
-| **Model B: `[TBD, e.g., XGBoost / LightGBM / Ridge]`** | `[TBD: e.g., learning_rate=0.05, max_depth=6]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD]` | `[TBD: Candidate 2]` |
-
-### Key Findings & Model Selection Rationale (Placeholder)
-- `[TBD: Explain why the winning model/configuration was selected based on MAE, RMSE, R², generalization, and latency.]`
-- `[TBD: Summarize top feature importances affecting production duration.]`
-
 ---
 
 ## Tech Stack
@@ -173,12 +158,21 @@ All candidate models were trained and evaluated on the exact same 20% hold-out t
 | **API Documentation** | OpenAPI 3.1 / Swagger UI (`/docs`) & ReDoc (`/redoc`) |
 | **Deployment Platform** | Render (Web Service) |
 
+### Data, API & Library Attribution
+To ensure full transparency and reproducibility, the following datasets, external APIs, and open-source libraries are used in this repository:
+- **Proprietary MSME Dataset:** Operational and historical production order records (`Data_Lengkap`, 316 rows) provided with permission by **PT QA'OS Kreasi Indonesia** and curated by the A26-CS118 Data Science team.
+- **External Generative AI API:** **Google Gemini API** (`gemini-3.5-flash-lite` & `gemini-3.1-flash-lite`) via Google AI Studio (`https://ai.google.dev/`).
+- **Core Backend & Validation Libraries:** **FastAPI** (`https://fastapi.tiangolo.com/`), **Uvicorn** (`https://www.uvicorn.org/`), **Pydantic** (`https://docs.pydantic.dev/`), **Google GenAI Python SDK** (`https://pypi.org/project/google-genai/`), **HTTPX** (`https://www.python-httpx.org/`), and **python-dotenv** (`https://pypi.org/project/python-dotenv/`).
+- **Machine Learning & Data Science Libraries:** **Scikit-Learn** (`https://scikit-learn.org/`), **Pandas** (`https://pandas.pydata.org/`), **NumPy** (`https://numpy.org/`), **Joblib** (`https://joblib.readthedocs.io/`), **Matplotlib** (`https://matplotlib.org/`), and **Seaborn** (`https://seaborn.pydata.org/`).
 ---
 
 ## Project Structure
 
 ```text
 qaos-oms-ai-engine/
+├── .github/
+│   └── workflows/
+│       └── wake-up.yml                 # Scheduled health-check ping to prevent Render cold-start
 ├── app/
 │   ├── __init__.py
 │   ├── main.py                         # FastAPI app entrypoint, CORS middleware, /health
@@ -186,7 +180,7 @@ qaos-oms-ai-engine/
 │   │   ├── __init__.py
 │   │   └── v1/
 │   │       ├── __init__.py
-│   │       └── router.py               # Aggregates v1 feature routers
+│   │       └── router.py               # Aggregates v1 feature routers & X-API-Key auth
 │   ├── core/
 │   │   ├── __init__.py
 │   │   └── config.py                   # Pydantic BaseSettings (.env loader & validation)
@@ -202,8 +196,11 @@ qaos-oms-ai-engine/
 │       ├── schemas.py                  # Prediction Request/Response Pydantic schemas
 │       └── prediction_service.py       # Joblib model loader, feature prep & business-day logic
 ├── docs/
+│   ├── contoh_format_ekstraksi_chat.JSON
+│   ├── folder_structure.txt
 │   └── openapi.json                    # Exported OpenAPI specification for Web Dev handoff
-├── models/                             # (Created when trained) Trained .joblib ML artifacts
+├── notebooks/
+│   └── Model_Prediction_Qaos_Kreasi_Indonesia.ipynb  # EDA, preprocessing, tuning & model evaluation
 ├── .env.example                        # Environment variable template
 ├── .gitignore
 ├── requirements.txt
@@ -242,13 +239,12 @@ qaos-oms-ai-engine/
    ```bash
    pip install -r requirements.txt
    ```
-   *(Note: Ensure `pandas` and `joblib` are installed for the `duration_prediction` module if not yet pinned in `requirements.txt`.)*
 
 4. **Configure environment variables**
    ```bash
    cp .env.example .env
    ```
-   Open `.env` and replace `GEMINI_API_KEY` with your actual Google Gemini API key.
+   Open .env and fill in GEMINI_API_KEY (your Google Gemini API key) and AI_ENGINE_API_KEY (the shared secret key for X-API-Key endpoint authentication).
 
 5. **Run the development server**
    ```bash
@@ -269,6 +265,7 @@ Configure these variables in `.env` (local) or in the Render dashboard (producti
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
 | `GEMINI_API_KEY` | Yes | — | Google Gemini API key |
+| `AI_ENGINE_API_KEY` | Yes | — | Secret API key required in the `X-API-Key` header for all `/api/v1/*` endpoints |
 | `GEMINI_PRIMARY_MODEL` | No | `gemini-3.5-flash-lite` | Primary LLM model for chat extraction |
 | `GEMINI_PRIMARY_MODEL_TIMEOUT_MS` | No | `10000` | Request timeout in ms for primary model (min 10000ms recommended for Google API) |
 | `GEMINI_FALLBACK_MODEL_1` | No | `gemini-3.1-flash-lite` | First fallback LLM model |
@@ -280,6 +277,7 @@ Configure these variables in `.env` (local) or in the Render dashboard (producti
 ---
 
 ## API Reference
+> **Authentication:** All `/api/v1/*` endpoints require the `X-API-Key` request header matching `AI_ENGINE_API_KEY`. Requests with a missing or invalid key return `401 Unauthorized` (`{"detail": "Invalid or missing API Key"}`).
 
 ### 1. Health Check
 Checks whether the AI microservice is running and reachable.
@@ -430,7 +428,7 @@ This service is designed to be deployed as a **Python Web Service** on **Render*
      uvicorn app.main:app --host 0.0.0.0 --port $PORT
      ```
    - **Health Check Path:** `/health`
-3. Add all required environment variables (`GEMINI_API_KEY`, model names/timeouts, and production `ALLOWED_ORIGINS`) under **Environment -> Environment Variables**.
+3. Add all required environment variables (`GEMINI_API_KEY`, `AI_ENGINE_API_KEY`, model names/timeouts, and production `ALLOWED_ORIGINS`) under **Environment -> Environment Variables**.
 4. Deploy and verify `https://<your-render-service>.onrender.com/health`.
 
 ---
