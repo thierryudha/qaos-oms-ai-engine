@@ -164,6 +164,7 @@ To ensure full transparency and reproducibility, the following datasets, externa
 - **External Generative AI API:** **Google Gemini API** (`gemini-3.5-flash-lite` & `gemini-3.1-flash-lite`) via Google AI Studio (`https://ai.google.dev/`).
 - **Core Backend & Validation Libraries:** **FastAPI** (`https://fastapi.tiangolo.com/`), **Uvicorn** (`https://www.uvicorn.org/`), **Pydantic** (`https://docs.pydantic.dev/`), **Google GenAI Python SDK** (`https://pypi.org/project/google-genai/`), **HTTPX** (`https://www.python-httpx.org/`), and **python-dotenv** (`https://pypi.org/project/python-dotenv/`).
 - **Machine Learning & Data Science Libraries:** **Scikit-Learn** (`https://scikit-learn.org/`), **Pandas** (`https://pandas.pydata.org/`), **NumPy** (`https://numpy.org/`), **Joblib** (`https://joblib.readthedocs.io/`), **Matplotlib** (`https://matplotlib.org/`), and **Seaborn** (`https://seaborn.pydata.org/`).
+- **Pre-trained ML Model Artifact:** Serialized Gradient Boosting pipeline (`duration_model.joblib`, ~142 KB, `gradient-boosting-tuned-v1`) — bundled directly in `app/duration_prediction/duration_model.joblib` and downloadable via [Google Drive — QAOS Duration Prediction Model](https://drive.google.com/drive/folders/1nNpgsI2X62biaJziXHLVEkgsAc2NP0pD?usp=drive_link).
 ---
 
 ## Project Structure
@@ -246,12 +247,17 @@ qaos-oms-ai-engine/
    ```
    Open .env and fill in GEMINI_API_KEY (your Google Gemini API key) and AI_ENGINE_API_KEY (the shared secret key for X-API-Key endpoint authentication).
 
-5. **Run the development server**
+5. **Verify or download the pre-trained ML model artifact**
+   - The trained duration prediction model (`duration_model.joblib`) is already included inside `app/duration_prediction/duration_model.joblib`, so no manual download is required to run locally.
+   - If you need to download the standalone model artifact separately, fetch it from [Google Drive — QAOS Duration Prediction Model](https://drive.google.com/drive/folders/1nNpgsI2X62biaJziXHLVEkgsAc2NP0pD?usp=drive_link) and place `duration_model.joblib` inside `app/duration_prediction/`.
+   - On application startup, `DurationPredictionService` (`app/duration_prediction/prediction_service.py`) automatically loads the artifact via `joblib.load()`.
+
+6. **Run the development server**
    ```bash
    uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
    ```
 
-6. **Verify via interactive Swagger UI**
+7. **Verify via interactive Swagger UI**
    - Swagger UI: `http://localhost:8000/docs`
    - ReDoc: `http://localhost:8000/redoc`
    - OpenAPI JSON: `http://localhost:8000/openapi.json`
